@@ -88,7 +88,7 @@ def getcolor(hour, minute, second, word, count):
         hue = (2.0/3.0 - h / 9.0) % 1.0
     else:
         hue = ((h - 6) / 9.0) % 1.0
-    hue = (hue + word * 0.04) % 1.0
+    hue = (hue + word * 0.02) % 1.0
     # Saturation = 1.0 (full color), Lightness from brightness
     return hsl_to_rgb(hue, 1.0, lightness)
 
