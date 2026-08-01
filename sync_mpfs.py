@@ -723,6 +723,10 @@ def main():
         '--timing', action='store_true',
         help='Show timing breakdown'
     )
+    parser.add_argument(
+        '--reboot', action='store_true',
+        help='Reboot the device after synchronization'
+    )
 
     args = parser.parse_args()
 
@@ -790,6 +794,14 @@ def main():
             sync_upload(ser, args.folder, diff_only=args.diff, verbose=verbose)
         else:
             sync_download(ser, args.folder, diff_only=args.diff, verbose=verbose)
+
+        if args.reboot:
+            if verbose:
+                print("Rebooting device...")
+            time.sleep(1)
+            send_cmd(ser, "import machine;machine.reset()")
+            if verbose:
+                print("Device rebooted.")
 
     except serial.SerialException as e:
         print("Error: Cannot open serial port '{}': {}".format(args.port, e), file=sys.stderr)

@@ -12,7 +12,7 @@ EDREILFÜNFTM
 AZZWEIHVIERZ
 SECHSEACHTHC
 ELFVZEHNOUHR
-""".strip()
+""".strip().replace("\n", "")
 
 #print(LETTERS)
 
@@ -80,11 +80,18 @@ def encode_time(hours, minutes):
     elif minutes == 30:
         words.append("HALB")
         words.append(hourmap[hours])
+    elif minutes == 15:
+        words.append("VIERTEL")
+        words.append("NACH")
+        words.append(hourmap[hours])
+    elif minutes == 45:
+        words.append("VIERTEL")
+        words.append("VOR")
+        words.append(hourmap[(hours + 1) % 12])
     else:
         minutemap = {
             5: "FÜNF",
             10: "ZEHN",
-            15: "VIERTEL",
             20: "ZWANZIG"
         }
 
@@ -121,24 +128,41 @@ def encode_time(hours, minutes):
 #print(encode_time(16, 35))
 #print(encode_time(16, 41))
 
-neopixel = [(0,0,0) * (12 * 11)]
 
 import time
+from localtime import get_local_time
 
-def getcolor(hour, minute, second, word):
+def getcolor(hour, minute, second, word, count):
     return (255, 255, 255)
 
-def write_time_to_clock(neopixel):
-    (year, month, mday, hour, minute, second, weekday, yearday) = time.localtime()
+def write_time_to_clock(neopixel, getcolor=getcolor):
+    (year, month, mday, hour, minute, second, weekday, yearday) = get_local_time()
+    print("Write time:", hour, ":", minute)
+    #print("localtime=", (year, month, mday, hour, minute, second, weekday, yearday))
     words = encode_time(hour, minute)
-    print(words)
+    #print(words)
     for i in range(12 * 11):
         neopixel[i] = (0,0,0)
     for word_i, word in enumerate(words):
         entry = WORDS[word]
         for i in range(entry[0], entry[0] + entry[1]):
             idx = INDICES[i]
-            neopixel[idx] = getcolor(hour, minute, second, word)
+            neopixel[idx] = getcolor(hour, minute, second, word_i, len(words))
 
 
+#neopixel = [(0,0,0) * (12 * 11)]
 #write_time_to_clock(neopixel)
+
+def encode_string(str):
+    start = 0
+    letter_indicies = []
+    for c in str:
+        if c in LETTERS[start:]:
+            next = LETTERS[start:].index(c) + start
+            start = next + 1
+            letter_indicies.append(next)
+        else:
+            break
+    return list(map(lambda x: INDICES[x], letter_indicies))
+
+
