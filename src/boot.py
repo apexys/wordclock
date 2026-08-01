@@ -84,6 +84,7 @@ def getcolor(hour, minute, second, word, count):
     # Brightness handling (read_brightness returns 0.0-1.0)
     lightness = read_brightness() / 2.0  # Scales to 0.0-0.5 for actual colors
     h = hour % 12
+    h += (minute / 60.0) + (second / 3600.0)
     if h < 6:
         hue = (2.0/3.0 - h / 9.0) % 1.0
     else:
