@@ -79,7 +79,7 @@ def encode_time(hours, minutes):
         words.append("UHR")
     elif minutes == 30:
         words.append("HALB")
-        words.append(hourmap[hours])
+        words.append(hourmap[(hours + 1) % 12])
     elif minutes == 15:
         words.append("VIERTEL")
         words.append("NACH")

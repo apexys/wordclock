@@ -102,11 +102,11 @@ import time
 from timesetup import sync_rtc
 from localtime import get_local_time
 def update_time(timer):
+    (year, month, mday, hour, minute, second, weekday, yearday) = get_local_time()
+    if hour % 6 == 0 and minute == 0 and second == 0:
+        sync_rtc()
     write_time_to_clock(np, getcolor=getcolor)
     np.write()
-    (year, month, mday, hour, minute, second, weekday, yearday) = get_local_time()
-    if hour % 6 == 0:
-        sync_rtc()
 
 tim0 = Timer(0)
 tim0.init(period=1000, mode=Timer.PERIODIC, callback=update_time)
