@@ -1,0 +1,6 @@
+[project]
+name = "wordclock"
+version = "0.1.0"
+description = "Word clock firmware (MicroPython) and the serial sync tool"
+requires-python = ">=3.9"
+dependencies = ["pyserial>=3.5"]

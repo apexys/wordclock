@@ -1,3 +1,4 @@
 references/*
-__pycache__/*
+__pycache__/
 src/wificredentials.py
+src/config.json

@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9ebef">
+<title>Wordclock Setup</title>
+<style>
+  :root {
+    --bg: #e9ebef;
+    --card: #ffffff;
+    --card-2: #f3f4f7;
+    --text: #23262d;
+    --muted: #6c7480;
+    --accent: #2f62e6;
+    --accent-2: #12a37a;
+    --danger: #d63b3b;
+    --warn: #b37700;
+    --line: #dfe1e6;
+    --tile: #e6e8ec;
+    --radius: 16px;
+    --shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 8px 20px rgba(25,32,50,.08), 0 1px 2px rgba(25,32,50,.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: saturate(140%) blur(10px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  header .logo {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+  }
+  header .logo span {
+    width: 14px; height: 14px; border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; line-height: 1;
+    color: #b7bcc6; background: var(--tile);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 1px rgba(0,0,0,.06);
+  }
+  header .logo span.lit-blue { color: #fff; background: var(--accent); box-shadow: none; }
+  header .logo span.lit-green { color: #fff; background: var(--accent-2); box-shadow: none; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card-2); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--accent-2); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad { background: var(--danger); }
+
+  main { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 16px; 
+  }
+  .card h2 { margin: 0 0 4px; font-size: 15px; letter-spacing: .3px; text-transform: uppercase; color: var(--accent); }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+
+  label.field { display: block; margin: 0 0 12px; }
+  label.field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; padding: 13px 14px; font-size: 16px;
+    color: var(--text); background: var(--card-2);
+    border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: inset 0 1px 2px rgba(25,32,50,.05);
+    appearance: none; -webkit-appearance: none;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) center, calc(100% - 15px) center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 40px; }
+
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .row .tight { flex: 0 0 auto; }
+
+  button {
+    font: inherit; font-weight: 600; font-size: 15px;
+    padding: 13px 16px; border-radius: 12px; border: 1px solid transparent;
+    background: var(--accent); color: #fff; cursor: pointer;
+    min-height: 48px; touch-action: manipulation;
+    transition: filter .15s ease, transform .05s ease;
+  }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .55; }
+  button.secondary { background: var(--card-2); color: var(--text); border-color: var(--line); }
+  button.ghost { background: transparent; color: var(--accent); border-color: var(--line); }
+  button.danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+  button.block { width: 100%; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
+  .chip { font-size: 13px; padding: 8px 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+  .chip:active { filter: brightness(1.15); }
+  .chip .rssi { color: var(--muted); margin-left: 6px; font-size: 12px; }
+
+  .seg { display: flex; background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+  .seg button { flex: 1; background: transparent; color: var(--muted); border: 0; border-radius: 0; min-height: 44px; }
+  .seg button.active { background: var(--accent); color: #fff; }
+
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 44px; }
+  .readout { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: -6px; }
+
+  .clock { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 1px; margin: 0 0 2px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .clock small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 8px; }
+
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { text-align: right; word-break: break-word; }
+
+  .notice { font-size: 13px; padding: 10px 12px; border-radius: 12px; margin: 0 0 12px; border: 1px solid var(--line); background: var(--card-2); }
+  .notice.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); color: var(--warn); }
+  .notice.ok { border-color: color-mix(in srgb, var(--accent-2) 50%, var(--line)); color: var(--accent-2); }
+
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
+  .actions { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px);
+    background: #111; color: #fff; padding: 12px 16px; border-radius: 12px;
+    font-size: 14px; max-width: 90vw; opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease; z-index: 50;
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.err { background: var(--danger); border-color: var(--danger); }
+  #toast.ok { background: var(--accent-2); border-color: var(--accent-2); }
+  .muted { color: var(--muted); }
+  @media (max-width: 380px) { .actions { grid-template-columns: 1fr; } .clock { font-size: 34px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">
+    <span>E</span><span>S</span><span>A</span>
+    <span class="lit-blue">I</span><span class="lit-green">S</span><span>T</span>
+  </div>
+  <div>
+    <h1 id="devname">Wordclock</h1>
+    <div class="sub" id="devsub">Setup &amp; configuration</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="pill" id="status-pill"><span class="dot" id="status-dot"></span><span id="status-text">…</span></span>
+</header>
+
+<main>
+  <!-- WiFi -->
+  <section class="card">
+    <h2>Wi-Fi</h2>
+    <p class="hint">Connect the clock to your home network so it can fetch the time.</p>
+    <div id="wifi-notice" class="notice">Not configured yet.</div>
+    <label class="field"><span>Network name (SSID)</span>
+      <input type="text" id="wifi-ssid" placeholder="MyWiFi" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </label>
+    <label class="field"><span>Password</span>
+      <input type="password" id="wifi-pass" placeholder="••••••••" autocomplete="off">
+    </label>
+    <button class="block" id="wifi-save" type="button">Connect</button>
+  </section>
+
+  <!-- Time -->
+  <section class="card">
+    <h2>Time</h2>
+    <div class="clock"><span id="clock">--:--:--</span><small id="clock-date"></small></div>
+    <div id="time-notice" class="notice">Checking…</div>
+    <div class="row">
+      <label class="field" style="margin-bottom:0"><span>Time zone</span>
+        <select id="tz"></select>
+      </label>
+    </div>
+    <label class="field" style="margin-top:12px; display:flex; align-items:center; gap:10px;">
+      <input type="checkbox" id="tz-dst" style="width:22px;height:22px;accent-color:var(--accent)">
+      <span style="margin:0">Automatically apply daylight saving (EU rules)</span>
+    </label>
+    <button class="ghost block" id="sync-btn" type="button">Refresh from NTP now</button>
+  </section>
+
+  <!-- NTP -->
+  <section class="card">
+    <h2>NTP servers</h2>
+    <p class="hint">The clock syncs every few hours and on boot.</p>
+    <label class="field"><span>Servers (comma separated)</span>
+      <input type="text" id="ntp-hosts" placeholder="0.pool.ntp.org, 1.pool.ntp.org" autocapitalize="none" spellcheck="false">
+    </label>
+    <div class="row">
+      <label class="field"><span>Resync every (hours)</span>
+        <input type="number" id="ntp-interval" min="1" max="168" step="1" inputmode="numeric">
+      </label>
+      <label class="field"><span>Timeout (s)</span>
+        <input type="number" id="ntp-timeout" min="1" max="10" step="1" inputmode="numeric">
+      </label>
+    </div>
+    <button class="block" id="ntp-save" type="button">Save &amp; test</button>
+  </section>
+
+  <!-- Brightness -->
+  <section class="card">
+    <h2>Brightness</h2>
+    <div class="seg" id="b-mode">
+      <button data-mode="auto" type="button">Auto (light sensor)</button>
+      <button data-mode="manual" type="button">Manual</button>
+    </div>
+
+    <div id="auto-panel">
+      <canvas id="scope" style="width:100%;height:150px;display:block;border:1px solid var(--line);border-radius:12px;background:#f7f8fb;"></canvas>
+      <div class="readout" style="margin-top:8px">
+        <span><span style="color:var(--warn)">— dark level</span> · <span style="color:var(--accent)">— bright level</span></span>
+        <span id="ldr-raw">—</span>
+      </div>
+
+      <label class="field" style="margin-top:12px"><span>Dark brightness <b id="b-min-val">25%</b></span>
+        <input type="range" id="b-min" min="0" max="100" value="25">
+      </label>
+      <label class="field"><span>Bright brightness <b id="b-max-val">66%</b></span>
+        <input type="range" id="b-max" min="0" max="100" value="66">
+      </label>
+
+      <details>
+        <summary>Sensor calibration</summary>
+        <div class="row">
+          <label class="field"><span>Dark level (µV)</span>
+            <input type="number" id="b-dark" min="0" step="1000" inputmode="numeric">
+          </label>
+          <label class="field"><span>Bright level (µV)</span>
+            <input type="number" id="b-brightuv" min="0" step="1000" inputmode="numeric">
+          </label>
+        </div>
+      </details>
+    </div>
+
+    <div id="manual-panel" style="display:none">
+      <label class="field"><span>Manual brightness <b id="b-manual-val">50%</b></span>
+        <input type="range" id="b-manual" min="0" max="100" value="50">
+      </label>
+    </div>
+
+    <label class="field" style="margin-top:8px"><span>Global maximum <b id="b-limit-val">100%</b></span>
+      <input type="range" id="b-limit" min="0" max="100" value="100">
+    </label>
+
+    <button class="block" id="b-save" type="button">Save brightness</button>
+  </section>
+
+  <!-- Device -->
+  <section class="card">
+    <h2>Device</h2>
+    <div class="kv" id="device-kv"></div>
+    <div class="actions" style="margin-top:14px">
+      <button class="secondary" id="reboot-btn" type="button">Reboot clock</button>
+      <button class="danger" id="forget-btn" type="button">Forget Wi-Fi</button>
+    </div>
+  </section>
+
+  <!-- Setup access point -->
+  <section class="card">
+    <h2>Setup network</h2>
+    <p class="hint">The temporary Wi-Fi the clock creates for configuration. Changes apply after a reboot.</p>
+    <div class="row">
+      <label class="field"><span>Wi-Fi channel</span>
+        <select id="ap-channel">
+          <option value="0">Auto (recommended)</option>
+          <option value="1">Channel 1</option>
+          <option value="6">Channel 6</option>
+          <option value="11">Channel 11</option>
+        </select>
+      </label>
+      <label class="field"><span>Network name</span>
+        <input type="text" id="ap-ssid" autocapitalize="none" spellcheck="false">
+      </label>
+    </div>
+    <label class="field"><span>Password (leave blank for an open network)</span>
+      <input type="password" id="ap-pass" autocomplete="off" placeholder="open network">
+    </label>
+    <label class="field" style="display:flex; align-items:center; gap:10px;">
+      <input type="checkbox" id="ap-onboot" style="width:22px;height:22px;accent-color:var(--accent)">
+      <span style="margin:0">Offer this network on every boot</span>
+    </label>
+    <button class="block" id="ap-save" type="button">Save setup network</button>
+  </section>
+
+  <p class="muted" style="text-align:center; font-size:12px; margin:4px 0 24px">
+    If the setup network is up, connect to it and open <b>http://192.168.4.1</b>
+  </p>
+</main>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let toastTimer = null;
+
+function toast(message, kind) {
+  const el = $("toast");
+  el.textContent = message;
+  el.className = "show" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ""; }, 3200);
+}
+
+async function api(path, method, payload) {
+  const opts = { method: method || "GET", headers: { "Accept": "application/json" } };
+  if (payload !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(payload);
+  }
+  try {
+    const response = await fetch(path, opts);
+    const data = await response.json().catch(() => ({}));
+    return data;
+  } catch (err) {
+    return { ok: false, error: "Network error: " + err };
+  }
+}
+
+/* ---- Time zones ---- */
+const ZONES = [
+  ["UTC-12:00", -12, 0], ["UTC-11:00", -11, 0], ["UTC-10:00 (Hawaii)", -10, 0],
+  ["UTC-09:00 (Alaska)", -9, 0], ["UTC-08:00 (US Pacific)", -8, 0],
+  ["UTC-07:00 (US Mountain)", -7, 0], ["UTC-06:00 (US Central)", -6, 0],
+  ["UTC-05:00 (US Eastern)", -5, 0], ["UTC-04:00", -4, 0], ["UTC-03:30", -3, 30],
+  ["UTC-03:00 (Brazil)", -3, 0], ["UTC-02:00", -2, 0], ["UTC-01:00 (Azores)", -1, 0],
+  ["UTC+00:00 (London)", 0, 0], ["UTC+01:00 (Berlin, Paris)", 1, 0],
+  ["UTC+02:00 (Athens, Cairo)", 2, 0], ["UTC+03:00 (Moscow)", 3, 0],
+  ["UTC+03:30 (Tehran)", 3, 30], ["UTC+04:00 (Dubai)", 4, 0],
+  ["UTC+04:30 (Kabul)", 4, 30], ["UTC+05:00 (Karachi)", 5, 0],
+  ["UTC+05:30 (India)", 5, 30], ["UTC+05:45 (Nepal)", 5, 45],
+  ["UTC+06:00 (Dhaka)", 6, 0], ["UTC+06:30 (Yangon)", 6, 30],
+  ["UTC+07:00 (Bangkok, Jakarta)", 7, 0], ["UTC+08:00 (Beijing, Singapore)", 8, 0],
+  ["UTC+08:45", 8, 45], ["UTC+09:00 (Tokyo)", 9, 0], ["UTC+09:30 (Adelaide)", 9, 30],
+  ["UTC+10:00 (Sydney)", 10, 0], ["UTC+11:00", 11, 0], ["UTC+12:00 (Auckland)", 12, 0],
+  ["UTC+12:45", 12, 45], ["UTC+13:00", 13, 0], ["UTC+14:00", 14, 0]
+];
+
+function buildTimezones() {
+  const select = $("tz");
+  select.innerHTML = "";
+  for (const [label, hours, minutes] of ZONES) {
+    const option = document.createElement("option");
+    option.value = hours + ":" + minutes;
+    option.textContent = label;
+    option.dataset.hours = hours;
+    option.dataset.minutes = minutes;
+    select.appendChild(option);
+  }
+}
+
+function selectTimezone(hours, minutes) {
+  const value = hours + ":" + minutes;
+  const select = $("tz");
+  for (const option of select.options) {
+    if (option.value === value) { select.value = value; return; }
+  }
+  // Fall back to a custom option for offsets not in the list.
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = "UTC" + (hours >= 0 ? "+" : "") + String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
+  option.dataset.hours = hours;
+  option.dataset.minutes = minutes;
+  select.appendChild(option);
+  select.value = value;
+}
+
+/* ---- State ---- */
+let initialized = false;
+let brightnessMode = "auto";
+
+function setStatus(kind, text) {
+  $("status-dot").className = "dot " + kind;
+  $("status-text").textContent = text;
+}
+
+function render(status) {
+  if (!status || !status.wifi) return;
+
+  // Header
+  $("devname").textContent = (status.device && status.device.name) || "Wordclock";
+  const sta = status.wifi.sta || {};
+  const ap = status.wifi.ap || {};
+  if (sta.connected) {
+    setStatus("ok", "Online");
+  } else if (ap.active) {
+    setStatus("warn", "Setup AP");
+  } else {
+    setStatus("bad", "Offline");
+  }
+
+  // Clock
+  const time = status.time || {};
+  const local = time.local || "";
+  if (local.length >= 19) {
+    $("clock").textContent = local.substring(11, 19);
+    $("clock-date").textContent = local.substring(0, 10);
+  } else {
+    $("clock").textContent = "--:--:--";
+    $("clock-date").textContent = "";
+  }
+  const notice = $("time-notice");
+  if (time.set) {
+    const since = status.ntp ? status.ntp.seconds_since_sync : null;
+    let text = "Time is synchronised.";
+    if (since !== null && since !== undefined) {
+      text += " Last sync " + humanDuration(since) + " ago.";
+    }
+    notice.textContent = text;
+    notice.className = "notice ok";
+  } else {
+    notice.textContent = "The clock has not been set yet. Connect Wi-Fi, then refresh from NTP.";
+    notice.className = "notice warn";
+  }
+
+  // Wi-Fi notice
+  const wn = $("wifi-notice");
+  if (sta.connected) {
+    wn.textContent = "Connected to “" + (sta.ssid || "?") + "” at " + (sta.ip || "?") +
+      (sta.rssi ? " (" + sta.rssi + " dBm)" : "");
+    wn.className = "notice ok";
+  } else if (status.wifi.configured) {
+    wn.textContent = "Saved network “" + (status.wifi.configured_ssid || "configured") + "” is not connected. Re-enter the password or pick another network.";
+    wn.className = "notice warn";
+  } else {
+    wn.textContent = "Not configured yet. Pick a network below.";
+    wn.className = "notice";
+  }
+
+  // Brightness (the live sensor readout is updated by refreshLight())
+  const b = status.brightness || {};
+  if (b.raw_uv !== null && b.raw_uv !== undefined) {
+    $("ldr-raw").textContent = b.raw_uv + " µV → " + Math.round((b.value || 0) * 100) + "%";
+  }
+
+  // First fill of the form fields
+  if (!initialized) {
+    initialized = true;
+    if (status.wifi.configured && status.ntp) {
+      // prefill ssid from status if available
+    }
+    if (status.wifi.configured_ssid) $("wifi-ssid").value = status.wifi.configured_ssid;
+    else if (sta.ssid) $("wifi-ssid").value = sta.ssid;
+    selectTimezone(time.timezone_hours || 0, time.timezone_minutes || 0);
+    $("tz-dst").checked = !!time.dst;
+    const ntp = status.ntp || {};
+    $("ntp-hosts").value = (ntp.hosts || []).join(", ");
+    $("ntp-interval").value = Math.round((ntp.interval_s || 21600) / 3600);
+    $("ntp-timeout").value = ntp.timeout_s || 3;
+    setBrightnessMode(b.mode || "auto");
+    $("b-manual").value = Math.round((b.manual != null ? b.manual : 0.5) * 100);
+    $("b-manual-val").textContent = $("b-manual").value + "%";
+    $("b-min").value = Math.round((b.min != null ? b.min : 0.25) * 100);
+    $("b-max").value = Math.round((b.max != null ? b.max : 0.66) * 100);
+    $("b-limit").value = Math.round((b.limit != null ? b.limit : 1.0) * 100);
+    $("b-min-val").textContent = $("b-min").value + "%";
+    $("b-max-val").textContent = $("b-max").value + "%";
+    $("b-limit-val").textContent = $("b-limit").value + "%";
+    $("b-dark").value = b.dark_uv != null ? b.dark_uv : 3170000;
+    $("b-brightuv").value = b.bright_uv != null ? b.bright_uv : 650000;
+
+    const setup = status.setup || {};
+    $("ap-channel").value = String(setup.channel || 0);
+    $("ap-ssid").value = setup.ssid || "";
+    $("ap-onboot").checked = setup.on_boot !== false;
+  }
+
+  // Device info
+  $("device-kv").innerHTML =
+    row("IP address", sta.ip || ap.ip || "—") +
+    row("Setup network", ap.active ? (ap.ssid + (ap.channel ? " · ch " + ap.channel : "") + " (open)") : "off") +
+    row("Uptime", humanDuration(status.device ? status.device.uptime_s : 0));
+  if (ap.active && status.ap_seconds_remaining) {
+    $("devsub").textContent = "Setup network closes in " + humanDuration(status.ap_seconds_remaining) + " · http://192.168.4.1";
+  } else {
+    $("devsub").textContent = "Setup & configuration";
+  }
+}
+
+function row(key, value) {
+  return '<div class="k">' + key + '</div><div class="v">' + value + '</div>';
+}
+
+function humanDuration(seconds) {
+  seconds = Math.max(0, Math.round(seconds || 0));
+  if (seconds < 60) return seconds + "s";
+  if (seconds < 3600) return Math.round(seconds / 60) + "m";
+  return (seconds / 3600).toFixed(1) + "h";
+}
+
+async function refresh() {
+  const status = await api("/api/status");
+  render(status);
+}
+
+function setBrightnessMode(mode) {
+  brightnessMode = mode;
+  for (const button of document.querySelectorAll("#b-mode button")) {
+    button.classList.toggle("active", button.dataset.mode === mode);
+  }
+  $("auto-panel").style.display = mode === "auto" ? "" : "none";
+  $("manual-panel").style.display = mode === "manual" ? "" : "none";
+}
+
+/* ---- Event wiring ---- */
+
+document.querySelectorAll("#b-mode button").forEach((button) => {
+  button.addEventListener("click", () => {
+    setBrightnessMode(button.dataset.mode);
+    if (button.dataset.mode === "auto") refreshLight();
+  });
+});
+
+$("b-manual").addEventListener("input", () => {
+  $("b-manual-val").textContent = $("b-manual").value + "%";
+});
+$("b-min").addEventListener("input", () => {
+  $("b-min-val").textContent = $("b-min").value + "%";
+});
+$("b-max").addEventListener("input", () => {
+  $("b-max-val").textContent = $("b-max").value + "%";
+});
+$("b-limit").addEventListener("input", () => {
+  $("b-limit-val").textContent = $("b-limit").value + "%";
+});
+
+$("scan-btn") && null;
+
+$("wifi-save").addEventListener("click", async () => {
+  const ssid = $("wifi-ssid").value.trim();
+  if (!ssid) { toast("Enter a network name", "err"); return; }
+  const button = $("wifi-save");
+  button.disabled = true;
+  button.textContent = "Connecting…";
+  const result = await api("/api/wifi", "POST", { ssid: ssid, password: $("wifi-pass").value });
+  button.disabled = false;
+  button.textContent = "Connect";
+  if (result.ok) {
+    toast("Connected" + (result.ip ? " · " + result.ip : ""), "ok");
+    refresh();
+  } else {
+    toast(result.error || "Connection failed", "err");
+  }
+});
+
+$("tz").addEventListener("change", saveTimezone);
+$("tz-dst").addEventListener("change", saveTimezone);
+
+async function saveTimezone() {
+  const option = $("tz").selectedOptions[0];
+  const result = await api("/api/timezone", "POST", {
+    hours: parseInt(option.dataset.hours || "0", 10),
+    minutes: parseInt(option.dataset.minutes || "0", 10),
+    dst: $("tz-dst").checked
+  });
+  if (result.ok) { toast("Time zone saved", "ok"); refresh(); }
+  else { toast(result.error || "Could not save", "err"); }
+}
+
+$("sync-btn").addEventListener("click", async () => {
+  const button = $("sync-btn");
+  button.disabled = true;
+  button.textContent = "Contacting NTP…";
+  const result = await api("/api/sync", "POST", {});
+  button.disabled = false;
+  button.textContent = "Refresh from NTP now";
+  if (result.ok) { toast("Time synced", "ok"); refresh(); }
+  else { toast(result.error || "Sync failed", "err"); }
+});
+
+$("ntp-save").addEventListener("click", async () => {
+  const hosts = $("ntp-hosts").value.trim();
+  if (!hosts) { toast("Enter at least one NTP server", "err"); return; }
+  const button = $("ntp-save");
+  button.disabled = true;
+  button.textContent = "Saving…";
+  const result = await api("/api/ntp", "POST", {
+    hosts: hosts,
+    timeout_s: parseInt($("ntp-timeout").value || "1", 10),
+    interval_s: Math.max(1, parseInt($("ntp-interval").value || "6", 10)) * 3600,
+    test: true
+  });
+  button.disabled = false;
+  button.textContent = "Save & test";
+  if (result.ok) {
+    toast(result.tested === false ? "Saved, but the test sync failed" : "Saved", result.tested === false ? "err" : "ok");
+    refresh();
+  } else {
+    toast(result.error || "Could not save", "err");
+  }
+});
+
+$("b-save").addEventListener("click", async () => {
+  const result = await api("/api/brightness", "POST", {
+    mode: brightnessMode,
+    manual: parseInt($("b-manual").value, 10) / 100,
+    min: parseInt($("b-min").value, 10) / 100,
+    max: parseInt($("b-max").value, 10) / 100,
+    limit: parseInt($("b-limit").value, 10) / 100,
+    dark_uv: parseInt($("b-dark").value || "3170000", 10),
+    bright_uv: parseInt($("b-brightuv").value || "650000", 10)
+  });
+  if (result.ok) { toast("Brightness saved", "ok"); refresh(); }
+  else { toast(result.error || "Could not save", "err"); }
+});
+
+$("reboot-btn").addEventListener("click", async () => {
+  if (!confirm("Reboot the clock now?")) return;
+  await api("/api/reboot", "POST", {});
+  toast("Rebooting…", "ok");
+});
+
+$("forget-btn").addEventListener("click", async () => {
+  if (!confirm("Forget the saved Wi-Fi network?")) return;
+  const result = await api("/api/wifi/forget", "POST", {});
+  if (result.ok) { toast("Wi-Fi forgotten", "ok"); $("wifi-pass").value = ""; refresh(); }
+  else { toast(result.error || "Could not forget", "err"); }
+});
+
+$("ap-save").addEventListener("click", async () => {
+  const result = await api("/api/ap", "POST", {
+    channel: parseInt($("ap-channel").value || "0", 10),
+    ssid: $("ap-ssid").value.trim(),
+    password: $("ap-pass").value,
+    on_boot: $("ap-onboot").checked
+  });
+  if (result.ok) {
+    toast("Saved — reboot to apply", "ok");
+    $("ap-pass").value = "";
+  } else {
+    toast(result.error || "Could not save", "err");
+  }
+});
+
+/* ---- Light-sensor oscilloscope ---- */
+let light = { uv: [], dark_uv: 3170000, bright_uv: 650000 };
+
+function drawScope() {
+  const canvas = $("scope");
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 300;
+  const h = canvas.clientHeight || 150;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const series = (light.uv || []).slice();
+  const darkUv = light.dark_uv;
+  const brightUv = light.bright_uv;
+
+  let values = series.slice();
+  if (darkUv) values.push(darkUv);
+  if (brightUv) values.push(brightUv);
+  if (!values.length) values = [0, 3300000];
+  let lo = Math.min.apply(null, values);
+  let hi = Math.max.apply(null, values);
+  if (hi - lo < 100000) { hi += 50000; lo -= 50000; }
+  const pad = (hi - lo) * 0.08;
+  lo -= pad; hi += pad;
+  const yOf = (v) => h - ((v - lo) / (hi - lo)) * h;
+
+  ctx.strokeStyle = "#eceef2";
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const y = (h * g) / 4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  function drawLevel(v, color, label) {
+    if (v === null || v === undefined) return;
+    const y = yOf(v);
+    ctx.strokeStyle = color;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.font = "11px -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.fillText(label, 6, Math.max(11, y - 4));
+  }
+  drawLevel(darkUv, "#b37700", "dark " + Math.round(darkUv / 1000) + "k µV");
+  drawLevel(brightUv, "#2f62e6", "bright " + Math.round(brightUv / 1000) + "k µV");
+
+  if (series.length > 1) {
+    ctx.strokeStyle = "#16203a";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < series.length; i++) {
+      const x = (i / (series.length - 1)) * w;
+      const y = yOf(series[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+async function refreshLight() {
+  const data = await api("/api/light");
+  if (data && data.ok) {
+    light = data;
+    if (data.now_uv !== null && data.now_uv !== undefined) {
+      $("ldr-raw").textContent = data.now_uv + " µV → " + Math.round((data.value || 0) * 100) + "%";
+    }
+    if (brightnessMode === "auto") drawScope();
+  }
+}
+
+window.addEventListener("resize", drawScope);
+
+buildTimezones();
+refresh();
+setInterval(refresh, 2000);
+refreshLight();
+setInterval(refreshLight, 400);
+</script>
+</body>
+</html>

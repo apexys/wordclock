@@ -45,10 +45,16 @@ except ImportError:
     sys.exit(1)
 
 # Serial constants
-SERIAL_BUF = 4096
-CMD_DELAY = 0.05
 CTRLC_DELAY = 0.15
 PROMPT_RE = re.compile(rb'>>>|Traceback')
+
+# Files that live on the device and must not be uploaded/deleted by a code
+# sync (credentials and configuration created through the setup page).
+DEVICE_MANAGED = {
+    'config.json',
+    'config.json.tmp',
+    'wificredentials.py',
+}
 
 
 class _Timer:
@@ -166,16 +172,28 @@ def _wait_prompt(ser, timeout=3):
     return False
 
 
-def send_cmd(ser, cmd, timeout=5):
+def send_cmd(ser, cmd, timeout=5, sentinel=None):
     """Send a single-line command and return the output.
 
-    Reads until the REPL prompt >>> appears, indicating the command has finished.
-    Falls back to timeout if prompt is not detected.
+    Reads until the REPL prompt ``>>>`` shows up, indicating the command has
+    finished.  Falls back to timeout if the prompt is not detected.
+
+    When ``sentinel`` (raw bytes/str expected in the output) is given, reading
+    continues until that marker appears instead of giving up on a short pause.
+    This matters for commands that do work in bursts (e.g. hashing a large
+    file): the 0.1s idle fallback below would otherwise cut the output short
+    and make existing files look "missing".
+
     Returns (success: bool, output: str).
     """
+    # Drain anything pending (e.g. a leftover prompt) before sending.
+    try:
+        ser.reset_input_buffer()
+    except Exception:
+        pass
     ser.write((cmd + '\n').encode())
-    ser.reset_input_buffer()
     output = b''
+    sentinel_b = sentinel.encode() if isinstance(sentinel, str) else sentinel
     idle_start = None
     idle_threshold = 0.1
     deadline = time.time() + timeout
@@ -183,14 +201,21 @@ def send_cmd(ser, cmd, timeout=5):
         if ser.in_waiting:
             chunk = ser.read(ser.in_waiting)
             output += chunk
-            if b'>>> ' in output or b'>>>\\r\\n' in output:
+            if sentinel_b is not None:
+                # Wait specifically for the end marker: a leftover prompt or a
+                # pause must not be mistaken for completion.
+                if sentinel_b in output:
+                    break
+            elif b'>>> ' in output or b'>>>\r\n' in output:
                 break
             idle_start = None
         else:
-            if idle_start is None:
-                idle_start = time.time()
-            elif time.time() - idle_start >= idle_threshold:
-                break
+            # Only fall back to the idle heuristic when no sentinel is expected.
+            if sentinel_b is None:
+                if idle_start is None:
+                    idle_start = time.time()
+                elif time.time() - idle_start >= idle_threshold:
+                    break
         time.sleep(0.001)
 
     # Check for errors
@@ -219,16 +244,7 @@ def send_cmd(ser, cmd, timeout=5):
 # Filesystem listing (tree) — values are now hashes (or None for dirs)
 # ---------------------------------------------------------------------------
 
-def _list_device_files_silent(ser, path='.'):
-    """List files on the device. Returns list of (name, hash_hex, is_dir) tuples.
-
-    Uses hashlib.sha256 on-device for hashing.
-    """
-    cmd = "import os,hashlib,binascii;[print(f+' '+binascii.hexlify(hashlib.sha256(open(f,'rb').read()).digest()).decode()+' '+str(os.stat(f)[0]&0o170000==0o040000)) for f in os.listdir('%s')]" % path
-    success, output = send_cmd(ser, cmd)
-    if not success:
-        return []
-
+def _parse_device_listing(output):
     entries = []
     for line in output.split('\n'):
         line = line.strip()
@@ -239,11 +255,49 @@ def _list_device_files_silent(ser, path='.'):
             name = parts[0]
             try:
                 hex_hash = parts[1]
+                # sha256 hex digests are exactly 64 chars; this rejects the
+                # echoed command line and the sentinel line.
+                if len(hex_hash) != 64 or any(c not in '0123456789abcdef' for c in hex_hash.lower()):
+                    continue
                 is_dir = parts[2] == 'True'
                 entries.append((name, hex_hash, is_dir))
             except (ValueError, IndexError):
                 continue
     return entries
+
+
+def _list_device_files_silent(ser, path='.'):
+    """List files on the device. Returns list of (name, hash_hex, is_dir) tuples.
+
+    Files are hashed in small chunks.  Reading a whole file (``open(f).read()``)
+    needs more heap than the ESP32 has, so anything beyond a few KB raises
+    MemoryError, truncating the listing and making every file look "missing"
+    (causing a full re-upload on every sync).  The helper definition and the
+    listing are sent as one command so the helper cannot be lost between REPL
+    statements.
+    """
+    cmd = ("exec('def _sha(fp):\\n"
+           " import hashlib\\n"
+           " h=hashlib.sha256()\\n"
+           " f=open(fp,\"rb\")\\n"
+           " while True:\\n"
+           "  b=f.read(256)\\n"
+           "  if not b: break\\n"
+           "  h.update(b)\\n"
+           " f.close()\\n"
+           " return h');"
+           "import os,binascii;"
+           "[print(f+' '+binascii.hexlify(_sha(f).digest()).decode()+' '+str(os.stat(f)[0]&0o170000==0o040000)) for f in os.listdir('%s')];"
+           "print(chr(1)+'END'+chr(2))") % path
+
+    for attempt in range(2):
+        success, output = send_cmd(ser, cmd, timeout=60, sentinel="\x01END\x02")
+        if success:
+            entries = _parse_device_listing(output)
+            if entries:
+                return entries
+        time.sleep(0.5)
+    return []
 
 
 def list_device_tree(ser, prefix=''):
@@ -255,6 +309,8 @@ def list_device_tree(ser, prefix=''):
     entries = _list_device_files_silent(ser, prefix or '.')
 
     for name, hex_hash, is_dir in entries:
+        if name in DEVICE_MANAGED:
+            continue
         full_path = "{}/{}".format(prefix, name) if prefix else name
         if is_dir:
             result[full_path] = None  # directory
@@ -296,6 +352,8 @@ def list_local_tree(folder):
         dirs[:] = [d for d in dirs if not d.startswith('.') and d not in skip_dirs]
         for fname in sorted(files):
             if fname.startswith('.'):
+                continue
+            if fname in DEVICE_MANAGED:
                 continue
             full = os.path.join(root, fname)
             rel = os.path.relpath(full, folder).replace(os.sep, '/')
@@ -786,7 +844,7 @@ def main():
             print("Checking device capabilities...")
         cap_ok = check_device_capabilities(ser)
         if not cap_ok:
-            print("Error: Device does not support required capabilities (zlib.crc32, os.listdir, os.stat).", file=sys.stderr)
+            print("Error: Device does not support required capabilities (hashlib.sha256, os.listdir).", file=sys.stderr)
             sys.exit(1)
 
         timer_lap('init')

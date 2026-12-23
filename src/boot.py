@@ -1,113 +1,140 @@
-# This file is executed on every boot (including wake-boot from deepsleep)
-#import esp
-#esp.osdebug(None)
-#import webrepl
-#webrepl.start()
-# test modification
+# This file is executed on every boot.
 
-# init LED matrix
+import gc
+import time
+import machine
+
 from neopixelsetup import np
-# init WIFI
-import wifisetup
-# init RTC
-import timesetup
 
+import config
+import netconfig
+import indicators
+
+_cfg = config.load()
+
+# Bring up WiFi before importing the heavy NTP / webserver modules: creating
+# the WiFi interfaces needs a large contiguous allocation, and loading the
+# 59 KB ntp.py first causes "WiFi Out of Memory" on the ESP32-C3.
+gc.collect()
+if _cfg.get("ap_on_boot", True):
+    netconfig.start_ap(_cfg)
+
+# Join the saved network, showing the WIFI indicator while connecting.
+gc.collect()
+if _cfg.get("wifi_ssid"):
+    connected = False
+    for attempt in range(3):
+        connected = netconfig.start_station_from_config(_cfg, on_wait=indicators.wifi_waiting)
+        if connected:
+            break
+        print("netconfig: join attempt", attempt + 1, "failed")
+    if connected:
+        indicators.wifi_ok()
+    else:
+        indicators.wifi_fail()
+    time.sleep(1)
+
+
+# Heavier modules, now that WiFi is up.
 from wordframe import write_time_to_clock
-from colors import random_color, hsl_to_rgb
-from brightness import read_brightness
-# def getcolor(hour, minute, second, word, count):
-#     if word < 2:
-#         hue = (((word * 30) + second) % 30) / 60.0  + (word * (1.0 / 60.0))
-#     elif word == count -1:
-#         hue = ((hour + 6) % 12) / 12.0  + (word * (1.0 / 12.0))
-#     else:
-#         hue = minute / 60.0 + (word * (1.0 / 60.0))
-#     bright = read_brightness()
-#     #print("Bright", bright, "Hue", hue, "Seed", hour, minute, second, word, count)
-#     return hsl_to_rgb(hue, 1.0, bright / 2.0)
+from colors import hsl_to_rgb
+from brightness import read_brightness, sample
+import timesetup
+import webserver
 
-# def getcolor(hour, minute, second, word, count):
-#     # Continuous hue cycle: adjust 1.5 to change speed (full wheel per minute)
-#     time_phase = (second * 1.5) / 60.0
-
-#     if word < 2:
-#         # "IT IS" group: stays together, drifts smoothly
-#         hue = (time_phase + word * 0.03) % 1.0
-#     elif word == count - 1:
-#         # Hour word: anchored to hour, but still animates
-#         hour_base = ((hour % 12) / 12.0)
-#         hue = (hour_base + time_phase) % 1.0
-#     else:
-#         # Middle words: follow minute phase, spaced by word index
-#         min_base = (minute / 60.0)
-#         hue = (min_base + time_phase + word * 0.04) % 1.0
-
-#     bright = read_brightness()
-#     lightness = max(0.0, min(1.0, bright / 2.0))  # Keeps your brightness scaling
-
-#     return hsl_to_rgb(hue, 1.0, lightness)
-
-# def getcolor(hour, minute, second, word, count):
-#     """
-#     Generate HSL color for a word based on its position and current time.
-#     - Words 0,1 ("It is"): 1/3 hue revolution per second
-#     - Last word: Hour indicator (Blue @0, Green @3, Red @6, Green @9, Blue @12)
-#     - Middle words: Minute base hue, drifting with seconds, spaced by word index
-#     """
-#     # Brightness handling (read_brightness returns 0.0-1.0)
-#     lightness = read_brightness() / 2.0  # Scales to 0.0-0.5 for safe LED brightness
-
-#     if word < 2:
-#         # "IT IS" words: 1/3 hue revolution per second
-#         # Adds a tiny offset so the two words don't blend into identical colors
-#         hue = (second / 3.0 + word * 0.02) % 1.0
-        
-#     elif word == count - 1:
-#         # Last word: Hour indicator
-#         # Smooth cycle: 0h=Blue(0.666) -> 3h=Green(0.333) -> 6h=Red(0.0) 
-#         # -> 9h=Green(0.333) -> 12h=Blue(0.666)
-#         h = hour % 12
-#         if h < 6:
-#             hue = (2.0/3.0 - h / 9.0) % 1.0
-#         else:
-#             hue = ((h - 6) / 9.0) % 1.0
-            
-#     else:
-#         # Middle words: Minute-based hue with second drift and word spacing
-#         hue = (minute / 60.0 + second / 20.0 + word * 0.04) % 1.0
-
-#     # Saturation = 1.0 (full color), Lightness from brightness
-#     return hsl_to_rgb(hue, 1.0, lightness)
+# Configure the timezone / NTP and try an initial sync.
+timesetup.configure(_cfg)
+if netconfig.sta_connected():
+    timesetup.sync_rtc()
 
 
 def getcolor(hour, minute, second, word, count):
-    # Brightness handling (read_brightness returns 0.0-1.0)
-    lightness = read_brightness() / 2.0  # Scales to 0.0-0.5 for actual colors
+    # Lightness = brightness / 2 keeps the colours saturated.
+    lightness = read_brightness() / 2.0
     h = hour % 12
     h += (minute / 60.0) + (second / 3600.0)
     if h < 6:
-        hue = (2.0/3.0 - h / 9.0) % 1.0
+        hue = (2.0 / 3.0 - h / 9.0) % 1.0
     else:
         hue = ((h - 6) / 9.0) % 1.0
-    hue = (hue + word * 0.02) % 1.0
-    # Saturation = 1.0 (full color), Lightness from brightness
+    # Spread the fade over a fixed hue span regardless of how many words the
+    # current phrase has, so short and long phrases look alike.
+    step = 0.12 / (count - 1) if count > 1 else 0.0
+    hue = (hue + word * step) % 1.0
     return hsl_to_rgb(hue, 1.0, lightness)
 
 
-write_time_to_clock(np, getcolor=getcolor)
-np.write()
+# --- 1 Hz display ----------------------------------------------------------
+_wifi_tick = 0
 
-from machine import Timer
 
-import time
-from timesetup import sync_rtc
-from localtime import get_local_time
 def update_time(timer):
-    (year, month, mday, hour, minute, second, weekday, yearday) = get_local_time()
-    if hour % 6 == 0 and minute == 0 and second == 0:
-        sync_rtc()
-    write_time_to_clock(np, getcolor=getcolor)
-    np.write()
+    global _wifi_tick
+    # Until the RTC has been synced the displayed time cannot be trusted, so
+    # show the WIFI indicator instead of a (wrong) time.
+    if timesetup.time_is_set():
+        write_time_to_clock(np, getcolor=getcolor)
+        np.write()
+    else:
+        indicators.wifi_waiting(_wifi_tick)
+        _wifi_tick += 1
 
-tim0 = Timer(0)
-tim0.init(period=1000, mode=Timer.PERIODIC, callback=update_time)
+
+update_time(None)
+tim0 = machine.Timer(0)
+tim0.init(period=1000, mode=machine.Timer.PERIODIC, callback=update_time)
+
+
+# --- main loop: serve the setup page + periodic housekeeping ---------------
+_server = webserver.WebServer(captive_dns=bool(_cfg.get("ap_on_boot", True)))
+try:
+    _server.start()
+except Exception as e:
+    print("webserver: failed to start:", e)
+
+
+# Next automatic reconnect attempt (used when the connection drops later).
+_reconnect_at = time.ticks_add(time.ticks_ms(), 60000)
+
+
+def _housekeeping():
+    global _reconnect_at
+
+    # Drop the setup AP once it has been up long enough with no clients.
+    netconfig.tick_ap(_cfg)
+
+    if netconfig.sta_connected():
+        # Resync NTP from the main loop (never from the timer callback).
+        if timesetup.sync_due():
+            timesetup.sync_rtc()
+        return
+
+    # Connection lost (or never established): try to rejoin every 60 s.
+    if _cfg.get("wifi_ssid") and time.ticks_diff(time.ticks_ms(), _reconnect_at) >= 0:
+        _reconnect_at = time.ticks_add(time.ticks_ms(), 60000)
+        print("netconfig: attempting reconnect")
+        if netconfig.connect(_cfg.get("wifi_ssid", ""),
+                             _cfg.get("wifi_password", ""),
+                             timeout_s=15, on_wait=indicators.wifi_waiting):
+            indicators.wifi_ok()
+            timesetup.sync_rtc()
+        else:
+            print("netconfig: reconnect failed")
+
+
+try:
+    while True:
+        # The display reads brightness once a second via the LED timer; only
+        # sample the sensor fast (~10 Hz) while the setup page is watching.
+        if webserver.light_active():
+            _server.poll(0.1)
+            sample()
+        else:
+            _server.poll(1.0)
+        _housekeeping()
+        if webserver.reboot_requested():
+            print("Rebooting on request")
+            time.sleep(0.5)
+            machine.reset()
+except KeyboardInterrupt:
+    print("Web server stopped - REPL available")
